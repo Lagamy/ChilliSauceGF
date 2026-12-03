@@ -22,7 +22,7 @@ namespace Graphics
 		{
 			throw std::runtime_error(std::format("Memory Entry Create Params: Entry {} has no memoryVisability.", this->name));
 		}
-		if(this->bufferType == BUFFER_TYPE_UNSET)
+		if(this->bufferType == BUFFER_UNSET)
 		{
 			throw std::runtime_error(std::format("Memory Entry Create Params: Entry {} has no bufferType.", this->name));
 		}

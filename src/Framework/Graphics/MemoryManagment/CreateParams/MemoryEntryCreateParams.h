@@ -18,7 +18,7 @@ namespace Graphics
 		const char* name = nullptr;
 		AllocatorTypeEnum allocatorType = ALLOCATOR_TYPE_UNSET;
 		MemoryVisabilityEnum memoryVisability = MEMORY_VISABILITY_UNSET;
-		BufferTypeEnum bufferType = BUFFER_TYPE_UNSET;
+		BufferTypeEnum bufferType = BUFFER_UNSET;
 		VkDeviceSize size = 0;
 		const void* data = nullptr;
 		MemoryAccessParams access;

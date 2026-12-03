@@ -12,29 +12,35 @@
 
 namespace Graphics 
 {
-	MemoryEntry::MemoryEntry(const char* name_, const void* data_, VkDeviceSize size_, BufferTypeEnum bufferType_, MemoryVisabilityEnum memoryVisability_, VkDeviceSize currentBuffSize_) : name(name_), data(data_), size(size_), bufferType(bufferType_), inBufferFirstByte(currentBuffSize_) 
-	{
-        this->memoryVisability = memoryVisability_; 
-	}; 
+	MemoryEntry::MemoryEntry(const char* name_, EntryKindEnum kind_, MemoryVisabilityEnum memoryVisability_, VkDeviceSize size_) : name(name_), kind(kind_), memoryVisability(memoryVisability_), size(size_) {};
 
-    MemoryEntry::MemoryEntry(const char* name_, VkDeviceSize size_,  BufferTypeEnum bufferType_, MemoryVisabilityEnum memoryVisability_, uint32_t pageId_, PoolId memoryBlockId_, PoolId bufferId_) : name(name_), size(size_), bufferType(bufferType_), pageId(pageId_), memoryBlockId(memoryBlockId_), bufferId(bufferId_) 
-    { 
-        this->isForDynamic = true; 
-        this->memoryVisability = memoryVisability_; 
+	bool MemoryEntry::isPendingUpload()
+	{
+		return !getMemoryManager().isBatchCompleted(this->uploadBatchId);
+	}
+
+	bool MemoryEntry::isPendingReadback()
+	{
+		return !getMemoryManager().isBatchCompleted(this->readbackBatchId);
+	}
+
+	BufferMemoryEntry::BufferMemoryEntry(const char* name_, const void* data_, VkDeviceSize size_, BufferTypeEnum bufferType_, MemoryVisabilityEnum memoryVisability_, VkDeviceSize currentBuffSize_) : MemoryEntry(name_, BUFFER_ENTRY, memoryVisability_, size_), data(data_), bufferType(bufferType_), inBufferFirstByte(currentBuffSize_) {};
+
+	BufferMemoryEntry::BufferMemoryEntry(const char* name_, VkDeviceSize size_, BufferTypeEnum bufferType_, MemoryVisabilityEnum memoryVisability_, uint32_t pageId_, PoolId memoryBlockId_, PoolId bufferId_) : MemoryEntry(name_, BUFFER_ENTRY, memoryVisability_, size_), bufferType(bufferType_), bufferId(bufferId_)
+	{
+		this->isForDynamic = true;
+		this->pageId = pageId_;
+		this->memoryBlockId = memoryBlockId_;
 	};
 
+	ImageMemoryEntry::ImageMemoryEntry(const char* name_, VkDeviceSize size_, const PageImageTypes& imageType_, MemoryVisabilityEnum memoryVisability_, uint32_t pageId_, PoolId memoryBlockId_, PoolId imageId_) : MemoryEntry(name_, IMAGE_ENTRY, memoryVisability_, size_), imageId(imageId_), imageType(imageType_)
+	{
+		this->isForDynamic = true;
+		this->pageId = pageId_;
+		this->memoryBlockId = memoryBlockId_;
+	};
 
-    bool MemoryEntry::isPendingUpload()
-    {
-        return !getMemoryManager().isBatchCompleted(this->uploadBatchId);
-    }
-
-    bool MemoryEntry::isPendingReadback()
-    {
-        return !getMemoryManager().isBatchCompleted(this->readbackBatchId);
-    }
-
-	void MemoryEntry::upload(const void* data_, uint64_t inSrcOffset_, uint64_t inEntryOffset_, uint64_t size_)
+	void BufferMemoryEntry::upload(const void* data_, uint64_t inSrcOffset_, uint64_t inEntryOffset_, uint64_t size_)
     {
         if(this->memoryVisability == CPU_SHARED)
         {
@@ -60,7 +66,7 @@ namespace Graphics
 		Static entries live inside one big buffer per type, so their offset in that buffer is added. Dynamic entries own their whole buffer.
 		The range holds the bytes from rStagingData_.inEntryOffset on, so byte N of the entry is staged at stagingOffset + N - inEntryOffset.
 	*/
-	void MemoryEntry::queueStagedCopy(const StagingData& rStagingData_, uint64_t inEntryOffset_, uint64_t size_)
+	void BufferMemoryEntry::queueStagedCopy(const StagingData& rStagingData_, uint64_t inEntryOffset_, uint64_t size_)
 	{
 		StagingHeap& rStagingHeap = getMemoryManager().getStagingHeap(rStagingData_);
 
@@ -86,7 +92,7 @@ namespace Graphics
 		The range is not tagged with the batch. It stays allocated until MemoryManager::releaseReadback, and the returned batch id only tells when the CPU may read it.
 		The entry also remembers the batch (readbackBatchId): the copy reads the entry's buffer, so the buffer must not be destroyed before that batch completed.
 	*/
-	uint64_t MemoryEntry::queueReadbackCopy(const StagingData& rStagingData_, uint64_t inEntryOffset_, uint64_t size_)
+	uint64_t BufferMemoryEntry::queueReadbackCopy(const StagingData& rStagingData_, uint64_t inEntryOffset_, uint64_t size_)
 	{
 		StagingHeap& rStagingHeap = getMemoryManager().getStagingHeap(rStagingData_);
 

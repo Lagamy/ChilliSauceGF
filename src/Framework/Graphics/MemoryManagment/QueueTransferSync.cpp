@@ -22,7 +22,7 @@ void QueueTransferSync::setup()
 				this->ownerFamily[family] = this->ownerFamily[other];
 			}
 		}
-		this->separateFamilies = this->separateFamilies || this->ownerFamily[family] != GRAPHICS;
+		this->separateFamilies = this->separateFamilies || (rFamilies.indices[family] >= 0 && this->ownerFamily[family] != GRAPHICS);
 	}
 	this->gpuLocalSharingMode = this->separateFamilies ? VK_SHARING_MODE_CONCURRENT : VK_SHARING_MODE_EXCLUSIVE;
 

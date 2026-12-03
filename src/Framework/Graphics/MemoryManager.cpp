@@ -246,7 +246,7 @@ void MemoryManager::resolvePendingOperations()
 		if(rPendingOperation.type == UPDATE)
 		{
 			UpdateRequest& rUpdateInfo = this->entriesPendingForUpdate[rPendingOperation.id]; 
-			MemoryEntry& rMemoryEntry = this->getEntry(rUpdateInfo.memoryEntryId); 
+			BufferMemoryEntry& rMemoryEntry = this->getEntry(rUpdateInfo.memoryEntryId); 
 			/* A readback requested before this update must see the bytes from before it. The update waits until that readback copy completed, so the order is decided here on the CPU and not only by barriers. */
 			if(!rMemoryEntry.isPendingUpload() && !rMemoryEntry.isPendingReadback()) // Then we can update it.
 			{
@@ -259,7 +259,7 @@ void MemoryManager::resolvePendingOperations()
 		else if(rPendingOperation.type == READBACK_COPY)
 		{
 			ReadbackRequest& rRequest = this->readbackRequests[rPendingOperation.id];
-			MemoryEntry& rMemoryEntry = this->getEntry(rRequest.memoryEntryId);
+			BufferMemoryEntry& rMemoryEntry = this->getEntry(rRequest.memoryEntryId);
 			if(!rMemoryEntry.isPendingUpload()) // Then its bytes are final and we can read them back.
 			{
 				rRequest.batchId = rMemoryEntry.queueReadbackCopy(rRequest.stagingData, rRequest.inEntryOffset, rRequest.size);
@@ -270,8 +270,8 @@ void MemoryManager::resolvePendingOperations()
 		else if(rPendingOperation.type == COPY_ENTRY)
 		{
 			EntryCopyRequest& rRequest = this->entryCopyRequests[rPendingOperation.id];
-			MemoryEntry& rSrcEntry = this->getEntry(rRequest.srcEntryId);
-			MemoryEntry& rDstEntry = this->getEntry(rRequest.dstEntryId);
+			BufferMemoryEntry& rSrcEntry = this->getEntry(rRequest.srcEntryId);
+			BufferMemoryEntry& rDstEntry = this->getEntry(rRequest.dstEntryId);
 
 			/*
 				The copy snapshots the source as it was when it was requested, so it waits for an upload in flight and for every UPDATE of the source requested before it that is still waiting (those come earlier in the list).
@@ -300,7 +300,7 @@ void MemoryManager::resolvePendingOperations()
 		else 
 		{
 			const MemoryEntryId& rRemovedId = this->entriesPendingForRemoval[rPendingOperation.id];
-			MemoryEntry& rMemoryEntry = this->getEntry(rRemovedId); 
+			BufferMemoryEntry& rMemoryEntry = this->getEntry(rRemovedId); 
 
 			/* An entry copy that is requested but not queued yet will read this entry's buffer too (its readbackBatchId is only set once it is queued). */
 			bool entryCopyWaits = false;
@@ -335,7 +335,7 @@ void MemoryManager::resolvePendingOperations()
 	The source remembers the batch in readbackBatchId (the copy reads its buffer: removal and updates of it wait), the destination takes it as its upload batch, so it is pending until the batch completes
 	(drawMeshIndexed skips, descriptors count as unsettled, readbacks and updates wait behind it).
 */
-void MemoryManager::queueEntryCopy(const EntryCopyRequest& rRequest_, MemoryEntry& rSrcEntry_, MemoryEntry& rDstEntry_)
+void MemoryManager::queueEntryCopy(const EntryCopyRequest& rRequest_, BufferMemoryEntry& rSrcEntry_, BufferMemoryEntry& rDstEntry_)
 {
 	VkBuffer srcBuffer = this->getBuffer(rSrcEntry_).get();
 	VkBuffer dstBuffer = this->getBuffer(rDstEntry_).get();
@@ -377,7 +377,7 @@ void MemoryManager::zeroEntryRanges(MemoryEntryId entryId_, const std::vector<Me
     }
     std::vector<char> zeros(maxSize, 0);
 
-    MemoryEntry& rEntry = this->getEntry(entryId_);
+    BufferMemoryEntry& rEntry = this->getEntry(entryId_);
     if(rEntry.memoryVisability != GPU_LOCAL || rEntry.hasShadow)
     {
         for(const MemoryCopyRegion& rRange : rRanges_)
@@ -407,7 +407,7 @@ void MemoryManager::zeroEntryRanges(MemoryEntryId entryId_, const std::vector<Me
     zeroParams.access.accessMode = MemoryAccessModeEnum::READ_ONLY;
     MemoryEntryId zeroEntryId = this->addEntry(zeroParams);
 
-    MemoryEntry& rTarget = this->getEntry(entryId_);
+    BufferMemoryEntry& rTarget = this->getEntry(entryId_);
     bool wasLocked = rTarget.locked;
     rTarget.locked = false;
     this->copyEntry(zeroEntryId, entryId_, rRanges_);
@@ -418,7 +418,7 @@ void MemoryManager::zeroEntryRanges(MemoryEntryId entryId_, const std::vector<Me
 /* The bytes the entry's copies are synced from. The shadow is left empty, so the entry can't be written or synced afterwards, only removed. */
 std::vector<char> MemoryManager::takeShadow(MemoryEntryId entryId_)
 {
-	MemoryEntry& rEntry = this->getEntry(entryId_);
+	BufferMemoryEntry& rEntry = this->getEntry(entryId_);
 	if(!rEntry.hasShadow)
 	{
 		throw std::runtime_error(std::format("Memory Manager: Entry {} has no shadow to take.", rEntry.name));
@@ -434,8 +434,8 @@ std::vector<char> MemoryManager::takeShadow(MemoryEntryId entryId_)
 */
 void MemoryManager::copyEntry(MemoryEntryId srcEntryId_, MemoryEntryId dstEntryId_, const std::vector<MemoryCopyRegion>& regions_)
 {
-	MemoryEntry& rSrcEntry = this->getEntry(srcEntryId_);
-	MemoryEntry& rDstEntry = this->getEntry(dstEntryId_);
+	BufferMemoryEntry& rSrcEntry = this->getEntry(srcEntryId_);
+	BufferMemoryEntry& rDstEntry = this->getEntry(dstEntryId_);
 	if(srcEntryId_.allocatorType == dstEntryId_.allocatorType && srcEntryId_.id == dstEntryId_.id)
 	{
 		throw std::runtime_error(std::format("Memory Manager: Can't copy entry {} into itself.", rSrcEntry.name));
@@ -526,7 +526,7 @@ MemoryEntryId MemoryManager::addEntry(const MemoryEntryCreateParams& rParams_)
 	*/
 	if(this->getEntry(entryId).hasShadow)
 	{
-		MemoryEntry& rCopiedEntry = this->getEntry(entryId);
+		BufferMemoryEntry& rCopiedEntry = this->getEntry(entryId);
 		this->writeShared(rCopiedEntry, 0, rParams_.data, rParams_.size);
 		rCopiedEntry.copyVersions[0] = rCopiedEntry.version;
 	}
@@ -544,7 +544,7 @@ void MemoryManager::createCopies(MemoryEntryId entryId_, const MemoryAccessParam
 	uint32_t copyCount = rAccess_.resolveCopyCount();
 	if(!rAccess_.hasShadow())
 	{
-		MemoryEntry& rSingleEntry = this->getEntry(entryId_);
+		BufferMemoryEntry& rSingleEntry = this->getEntry(entryId_);
 		if(rAccess_.copyCountMode != CopyCountModeEnum::ONE && rSingleEntry.memoryVisability == CPU_SHARED)
 		{
 			rSingleEntry.waitsBeforeWrite = true;
@@ -564,7 +564,7 @@ void MemoryManager::createCopies(MemoryEntryId entryId_, const MemoryAccessParam
 		return;
 	}
 
-	const MemoryEntry& rEntry = this->getEntry(entryId_);
+	const BufferMemoryEntry& rEntry = this->getEntry(entryId_);
 
 	std::string name = rEntry.name;
 	VkDeviceSize size = rEntry.size;
@@ -585,7 +585,7 @@ void MemoryManager::createCopies(MemoryEntryId entryId_, const MemoryAccessParam
 		this->getEntry(entryId_).copyEntryIds.emplace_back(copyId);
 	}
 
-	MemoryEntry& rCopiedEntry = this->getEntry(entryId_);
+	BufferMemoryEntry& rCopiedEntry = this->getEntry(entryId_);
 	rCopiedEntry.copyCount = copyCount;
 	rCopiedEntry.hasShadow = true;
 	rCopiedEntry.shadow.assign(size, 0);
@@ -607,7 +607,7 @@ void MemoryManager::syncCopiesToFrame(uint32_t frame_)
 {
 	for(const MemoryEntryId& rEntryId : this->copiedEntryIds)
 	{
-		MemoryEntry& rEntry = this->getEntry(rEntryId);
+		BufferMemoryEntry& rEntry = this->getEntry(rEntryId);
 		uint32_t copyId = frame_ % rEntry.copyCount;
 		if(rEntry.awaitingCommit || rEntry.copyVersions[copyId] == rEntry.version)
 		{
@@ -639,7 +639,7 @@ void MemoryManager::syncCopiesToFrame(uint32_t frame_)
 }
 
 /* Copy 0 is the entry itself, 1..copyCount - 1 are its hidden entries. */
-const MemoryEntry& MemoryManager::getCopy(const MemoryEntry& rEntry_, uint32_t copyId_)
+const BufferMemoryEntry& MemoryManager::getCopy(const BufferMemoryEntry& rEntry_, uint32_t copyId_)
 {
 	uint32_t copyId = copyId_ % rEntry_.copyCount;
 	if(copyId == 0)
@@ -650,7 +650,7 @@ const MemoryEntry& MemoryManager::getCopy(const MemoryEntry& rEntry_, uint32_t c
 }
 
 /* The copy that currentFrame reads. Bind this one (getBuffer + inBufferFirstByte), the entry itself is only the first copy. */
-const MemoryEntry& MemoryManager::getFrameCopy(const MemoryEntry& rEntry_)
+const BufferMemoryEntry& MemoryManager::getFrameCopy(const BufferMemoryEntry& rEntry_)
 {
 	uint32_t copyId = Globals::renderer.currentFrame % rEntry_.copyCount;
 	if(copyId == 0)
@@ -667,7 +667,7 @@ const MemoryEntry& MemoryManager::getFrameCopy(const MemoryEntry& rEntry_)
 */
 bool MemoryManager::isFrameCopyReady(MemoryEntryId entryId_)
 {
-	MemoryEntry& rEntry = this->getEntry(entryId_);
+	BufferMemoryEntry& rEntry = this->getEntry(entryId_);
 	if(!rEntry.hasShadow)
 	{
 		return this->isUploadInGPU(entryId_);
@@ -715,21 +715,56 @@ bool MemoryManager::hasPendingWrite(MemoryEntryId entryId_)
 	return false;
 }
 
-MemoryEntry& MemoryManager::getEntry(MemoryEntryId entryId_)
+BufferMemoryEntry& MemoryManager::getEntry(MemoryEntryId entryId_)
 {
 	if(entryId_.allocatorType == DYNAMIC_ALLOCATOR)
 	{
-		return this->dynamicAllocator.memoryEntries[entryId_.id]; 
+		return this->dynamicAllocator.bufferEntries[entryId_.id]; 
 	}
 		
 	return this->staticAllocator.memoryEntries[entryId_.id.id];
+}
+
+MemoryEntryId MemoryManager::addImageEntry(Image& rImage_, uint32_t pageId_)
+{
+	if(rImage_.memoryEntryId.id != UninitializedPoolId)
+	{
+		throw std::runtime_error(std::format("Memory Manager: image {} already has memory.", rImage_.name));
+	}
+	MemoryEntryId entryId = {};
+	entryId.allocatorType = DYNAMIC_ALLOCATOR;
+	entryId.id = this->dynamicAllocator.allocateImageEntry(rImage_, pageId_);
+	entryId.kind = IMAGE_ENTRY;
+	rImage_.memoryEntryId = entryId;
+	return entryId;
+}
+
+ImageMemoryEntry& MemoryManager::getImageEntry(MemoryEntryId entryId_)
+{
+	#ifdef ENGINE_DEBUG
+		if(entryId_.kind != IMAGE_ENTRY || entryId_.allocatorType != DYNAMIC_ALLOCATOR)
+		{
+			throw std::runtime_error("Memory Manager: getImageEntry needs the id of a dynamic image entry.");
+		}
+	#endif
+	return this->dynamicAllocator.imageEntries[entryId_.id];
+}
+
+void MemoryManager::removeImageEntry(Image& rImage_)
+{
+	if(rImage_.memoryEntryId.id == UninitializedPoolId)
+	{
+		throw std::runtime_error(std::format("Memory Manager: image {} has no memory to remove.", rImage_.name));
+	}
+	this->dynamicAllocator.removeImageEntry(rImage_.memoryEntryId.id, rImage_);
+	rImage_.memoryEntryId = {};
 }
 
 /*
 	Dynamic entries own their whole buffer inside a page. Static entries share one buffer per buffer type and memory visability,
 	so the caller still has to add inBufferFirstByte for them.
 */
-Buffer& MemoryManager::getBuffer(const MemoryEntry& rEntry_)
+Buffer& MemoryManager::getBuffer(const BufferMemoryEntry& rEntry_)
 {
 	if(rEntry_.isForDynamic)
 	{
@@ -745,7 +780,7 @@ Buffer& MemoryManager::getBuffer(const MemoryEntry& rEntry_)
 
 void MemoryManager::updateEntry(MemoryEntryId entryId_, const void* data_, uint64_t inSrcOffset_, uint64_t inEntryOffset_, uint64_t size_)
 {
-	MemoryEntry& rEntry = this->getEntry(entryId_);
+	BufferMemoryEntry& rEntry = this->getEntry(entryId_);
 	if(rEntry.locked)
 	{
 		throw std::runtime_error(std::format("Memory Manager: Entry {} is locked (readOnly), it can't be updated.", rEntry.name));
@@ -826,7 +861,7 @@ MemoryEntryId MemoryManager::reserveEntry(const MemoryEntryCreateParams& rParams
 	{
 		id = this->dynamicAllocator.reserveEntry(rParams_.name, rParams_.size, rParams_.memoryVisability, rParams_.bufferType);
 	}
-	MemoryEntry& rEntry = this->dynamicAllocator.memoryEntries[id];
+	BufferMemoryEntry& rEntry = this->dynamicAllocator.bufferEntries[id];
 	rEntry.awaitingCommit = true;
 	rEntry.readOnly = rParams_.access.isReadOnly();
 	if(rParams_.memoryVisability == GPU_LOCAL && !hasCopies)
@@ -839,7 +874,7 @@ MemoryEntryId MemoryManager::reserveEntry(const MemoryEntryCreateParams& rParams
 
 void MemoryManager::commitEntry(MemoryEntryId entryId_)
 {
-	MemoryEntry& rEntry = this->getEntry(entryId_);
+	BufferMemoryEntry& rEntry = this->getEntry(entryId_);
 	#ifdef ENGINE_DEBUG
 		if(!rEntry.awaitingCommit)
 		{
@@ -860,7 +895,7 @@ void MemoryManager::commitEntry(MemoryEntryId entryId_)
 */
 void MemoryManager::lockEntry(MemoryEntryId entryId_)
 {
-	MemoryEntry& rEntry = this->getEntry(entryId_);
+	BufferMemoryEntry& rEntry = this->getEntry(entryId_);
 	if(!rEntry.readOnly)
 	{
 		throw std::runtime_error(std::format("Memory Manager: Can't lock entry {}, it was not created readOnly.", rEntry.name));
@@ -877,7 +912,7 @@ void MemoryManager::lockEntry(MemoryEntryId entryId_)
 */
 StagingDataContainer MemoryManager::getStagingContainer(MemoryEntryId entryId_, uint64_t inEntryOffset_, uint64_t size_)
 {
-	MemoryEntry& rEntry = this->getEntry(entryId_);
+	BufferMemoryEntry& rEntry = this->getEntry(entryId_);
 	if(rEntry.locked)
 	{
 		throw std::runtime_error(std::format("Memory Manager: Entry {} is locked (readOnly), it can't be written.", rEntry.name));
@@ -916,7 +951,7 @@ StagingDataContainer MemoryManager::getStagingContainer(MemoryEntryId entryId_, 
 /* The container only names the entry, so it is persistent and valid as long as the entry exists. Throws if the entry is locked, since the container is for writing (readbacks build their own). */
 SharedDataContainer MemoryManager::getSharedContainer(MemoryEntryId entryId_)
 {
-	MemoryEntry& rEntry = this->getEntry(entryId_);
+	BufferMemoryEntry& rEntry = this->getEntry(entryId_);
 	if(rEntry.locked)
 	{
 		throw std::runtime_error(std::format("Memory Manager: Entry {} is locked (readOnly), it can't be written.", rEntry.name));
@@ -943,7 +978,7 @@ SharedDataContainer MemoryManager::getSharedContainer(MemoryEntryId entryId_)
 */
 ReadbackId MemoryManager::requestReadback(MemoryEntryId entryId_, uint64_t inEntryOffset_, uint64_t size_)
 {
-	MemoryEntry& rEntry = this->getEntry(entryId_);
+	BufferMemoryEntry& rEntry = this->getEntry(entryId_);
 	#ifdef ENGINE_DEBUG
 		if(rEntry.awaitingCommit)
 		{
@@ -985,7 +1020,7 @@ bool MemoryManager::isReadbackReady(ReadbackId readbackId_)
 ReadbackDataContainer MemoryManager::getReadbackContainer(ReadbackId readbackId_)
 {
 	ReadbackRequest& rRequest = this->readbackRequests[readbackId_];
-	MemoryEntry& rEntry = this->getEntry(rRequest.memoryEntryId);
+	BufferMemoryEntry& rEntry = this->getEntry(rRequest.memoryEntryId);
 	#ifdef ENGINE_DEBUG
 		if(!this->isReadbackReady(readbackId_))
 		{
@@ -1020,7 +1055,7 @@ void MemoryManager::releaseReadback(ReadbackId readbackId_)
 	#endif
 
 	ReadbackRequest& rRequest = this->readbackRequests[readbackId_];
-	const MemoryEntry& rEntry = this->getEntry(rRequest.memoryEntryId);
+	const BufferMemoryEntry& rEntry = this->getEntry(rRequest.memoryEntryId);
 	if(rEntry.memoryVisability == GPU_LOCAL && !rEntry.hasShadow)
 	{
 		this->stagingAllocator.releaseReadback(rRequest.stagingData);
@@ -1067,7 +1102,7 @@ void MemoryManager::readStaging(const StagingData& rStagingData_, uint64_t inEnt
 }
 
 /* CPU_SHARED memory is host-coherent, so writes need no flush and reads no invalidate. */
-void MemoryManager::writeShared(MemoryEntry& rEntry_, uint64_t inEntryOffset_, const void* pSrc_, uint64_t size_)
+void MemoryManager::writeShared(BufferMemoryEntry& rEntry_, uint64_t inEntryOffset_, const void* pSrc_, uint64_t size_)
 {
 	/* An entry with copies is only written into its shadow, so a write never touches memory a frame in flight reads. syncCopiesToFrame moves it into the frame's copy. */
 	if(rEntry_.hasShadow)
@@ -1091,7 +1126,7 @@ void MemoryManager::writeShared(MemoryEntry& rEntry_, uint64_t inEntryOffset_, c
 }
 
 /* An entry with copies is read from its shadow: the latest written bytes, whichever frame's copy they have reached. */
-void MemoryManager::readShared(const MemoryEntry& rEntry_, uint64_t inEntryOffset_, void* pDst_, uint64_t size_)
+void MemoryManager::readShared(const BufferMemoryEntry& rEntry_, uint64_t inEntryOffset_, void* pDst_, uint64_t size_)
 {
 	if(rEntry_.hasShadow)
 	{
@@ -1102,7 +1137,7 @@ void MemoryManager::readShared(const MemoryEntry& rEntry_, uint64_t inEntryOffse
 }
 
 /* A dynamic entry owns a buffer bound inside a page's block, a static one lives inside the CPUSharedHeap block at its absolute byte. */
-char* MemoryManager::getSharedPointer(const MemoryEntry& rEntry_, uint64_t inEntryOffset_)
+char* MemoryManager::getSharedPointer(const BufferMemoryEntry& rEntry_, uint64_t inEntryOffset_)
 {
 	if(rEntry_.isForDynamic)
 	{
@@ -1123,7 +1158,7 @@ void MemoryManager::removeDynamicEntry(MemoryEntryId entryId_)
 
 	
 
-	MemoryEntry& rMemoryEntry = this->dynamicAllocator.memoryEntries[entryId_.id]; 
+	BufferMemoryEntry& rMemoryEntry = this->dynamicAllocator.bufferEntries[entryId_.id]; 
 
 	/* The copies stop being synced right away. */
 	std::erase_if(this->copiedEntryIds, [&](const MemoryEntryId& rId_) { return rId_.id == entryId_.id; });

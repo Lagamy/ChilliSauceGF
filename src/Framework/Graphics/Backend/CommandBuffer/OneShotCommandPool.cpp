@@ -10,6 +10,13 @@ void OneShotCommandPool::create(VkCommandBufferLevel level_, QueueFamilyEnum que
 {
 	this->queueFamilyEnum = queueFamilyEnum_; 
     this->level = level_; 
+
+    /* A queue that wasn't found gets no pool, no pass can be added to it. */
+    if (getMainDevice().queueFamilyIndices.indices[queueFamilyEnum_] < 0)
+    {
+        return;
+    }
+
     VkCommandPoolCreateInfo poolCreateInfo = {};
     poolCreateInfo.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
     poolCreateInfo.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;

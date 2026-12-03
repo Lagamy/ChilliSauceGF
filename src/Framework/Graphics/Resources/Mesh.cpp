@@ -144,7 +144,7 @@ void Mesh::restride(const ReflectionLayout& rOldLayout_, const ReflectionLayout&
     MemoryEntryId newEntryId = rMemoryManager.allocateEntry(vertexParams);
 
     /* Entries are fetched after the add, which can grow the allocator's storage. */
-    MemoryEntry& rOldEntry = rMemoryManager.getEntry(this->vbMemoryUploadId);
+    BufferMemoryEntry& rOldEntry = rMemoryManager.getEntry(this->vbMemoryUploadId);
     if(this->memoryVisability == GPU_LOCAL && !rOldEntry.hasShadow)
     {
         rMemoryManager.copyEntry(this->vbMemoryUploadId, newEntryId, regions);
@@ -248,7 +248,7 @@ void Mesh::unload()
         {
             if(this->memoryVisability == CPU_SHARED)
             {
-                MemoryEntry& rEntry = rMemoryManager.getEntry(this->vbMemoryUploadId);
+                BufferMemoryEntry& rEntry = rMemoryManager.getEntry(this->vbMemoryUploadId);
                 this->residency.backup.data.resize(rEntry.size);
                 rMemoryManager.readShared(rEntry, 0, this->residency.backup.data.data(), rEntry.size);
             }

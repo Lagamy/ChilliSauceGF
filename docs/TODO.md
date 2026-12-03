@@ -29,3 +29,5 @@ Side note: a `ONESHOT` compute pass reads descriptors too, and the on demand loa
 - Enable the synchronization validation layer before the sync work starts.
 - Multi-draw indirect.
 - Bindless descriptors.
+- Sparse images (`VK_IMAGE_CREATE_SPARSE_BINDING_BIT`). It changes the memory type bits of an image, so a dynamic page that holds images needs its own ghost image for it, and the images are bound in pieces (`vkQueueBindSparse`) instead of `vkBindImageMemory`.
+- Linear-tiling images in dynamic pages. Dynamic images are `OPTIMAL` only, so the `bufferImageGranularity` neighbor check compares entry kinds (buffer vs image). A linear image shares the buffer side of the rule, so it needs an `isLinear` flag on the entry (and the page's block occupants) instead of the kind, and its own ghost image with `VK_IMAGE_TILING_LINEAR` (tiling changes `memoryTypeBits`).

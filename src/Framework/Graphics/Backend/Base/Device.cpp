@@ -82,13 +82,29 @@ void Device::createLogicalDevice()
 {
     this->queueFamilyIndices = getQueueFamilies(this->physicalDevice);
 
+    /*
+        Temporary: queues of separate families are rejected till the cross-queue path (QueueTransferSync) is tested properly. A queue that wasn't found doesn't count.
+    */
+    for (uint8_t family = TRANSFER; family <= COMPUTE; family++)
+    {
+        int32_t familyIndex = this->queueFamilyIndices.indices[family];
+        if (familyIndex >= 0 && familyIndex != this->queueFamilyIndices.indices[GRAPHICS])
+        {
+            throw std::runtime_error(std::format("Device: a separate {} queue family is not supported yet.", queueToName[family]));
+        }
+    }
+
     std::vector<VkDeviceQueueCreateInfo> queueCreateInfos;
 
     // Remove duplicate queue families.
-    std::set<uint32_t> uniqueQueueFamilies(
-        this->queueFamilyIndices.indices.begin(),
-        this->queueFamilyIndices.indices.end()
-    );
+    std::set<uint32_t> uniqueQueueFamilies;
+    for (int32_t familyIndex : this->queueFamilyIndices.indices)
+    {
+        if (familyIndex >= 0)
+        {
+            uniqueQueueFamilies.insert(familyIndex);
+        }
+    }
 
     float priority = 1.0f;
 
@@ -130,33 +146,23 @@ void Device::createLogicalDevice()
         throw std::runtime_error("Failed to create Logical Device");
     }
 
-    vkGetDeviceQueue(
-        this->logicalDevice,
-        this->queueFamilyIndices.indices[GRAPHICS],
-        0,
-        &this->queues[GRAPHICS]
-    );
+    /* A queue that wasn't found stays VK_NULL_HANDLE, using it throws (throwIfQueueMissing). */
+    for (uint8_t id = 0; id < this->queues.size(); id++)
+    {
+        this->queues[id] = VK_NULL_HANDLE;
+        if (this->queueFamilyIndices.indices[id] >= 0)
+        {
+            vkGetDeviceQueue(this->logicalDevice, this->queueFamilyIndices.indices[id], 0, &this->queues[id]);
+        }
+    }
+}
 
-    vkGetDeviceQueue(
-        this->logicalDevice,
-        this->queueFamilyIndices.indices[TRANSFER],
-        0,
-        &this->queues[TRANSFER]
-    );
 
-    vkGetDeviceQueue(
-        this->logicalDevice,
-        this->queueFamilyIndices.indices[COMPUTE],
-        0,
-        &this->queues[COMPUTE]
-    );
-
-    vkGetDeviceQueue(
-        this->logicalDevice,
-        this->queueFamilyIndices.indices[PresentationQueueId],
-        0,
-        &this->queues[PresentationQueueId]
-    );
+void Device::throwIfQueueMissing(uint8_t queueFamily_) {
+	if (this->queueFamilyIndices.indices[queueFamily_] < 0)
+	{
+		throw std::runtime_error(std::format("Device: {} has no {} queue.", this->properties.deviceName, queueToName[queueFamily_]));
+	}
 }
 
 
@@ -262,6 +268,7 @@ QueueFamilyIndices Device::getQueueFamilies(VkPhysicalDevice & rDevice)
 
 	/*
 		Transfer and compute prefer the graphics family, so everything runs on one queue and needs no cross-queue synchronization (QueueTransferSync). A dedicated family found above is only the fallback.
+		A queue no family supports stays -1.
 		A graphics family always supports transfer operations, even when it doesn't report VK_QUEUE_TRANSFER_BIT (spec: VkQueueFlagBits). Compute is only taken from it when it reports VK_QUEUE_COMPUTE_BIT.
 	*/
 	int32_t graphicsFamily = indicies.indices[GRAPHICS];
@@ -272,15 +279,6 @@ QueueFamilyIndices Device::getQueueFamilies(VkPhysicalDevice & rDevice)
 		{
 			indicies.indices[COMPUTE] = graphicsFamily;
 		}
-	}
-	else
-	{
-		return indicies;
-	}
-
-	if (indicies.indices[COMPUTE] == -1) // Default to graphics queue
-	{
-		indicies.indices[COMPUTE] = graphicsFamily;
 	}
 	return indicies;
 }

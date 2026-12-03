@@ -24,7 +24,7 @@ struct DescriptorSetLayout
 	uint32_t startingEntityAmount = 0; // For Bindless
 	Pool<DescriptorLayout> descriptorLayouts;
 	Pool<PoolId> usedByPipelineLayoutIds; 
-	uint32_t setsPerPool; // how many sets one pool of this layout holds, chosen by the user (DescriptorSetsPerPool by default)
+	uint32_t setsPerPool; // how many sets one pool of this layout holds, chosen by the user
 	std::vector<DescriptorPool> pools; // the sets derived from this layout live in these, each sized for setsPerPool sets. Added by allocateSets when all are full, destroyed in destroy()
 
 	VkDescriptorSetLayout get() const; 

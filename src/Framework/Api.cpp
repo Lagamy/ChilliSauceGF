@@ -98,6 +98,7 @@ namespace Graphics
 
 	VkQueue& getQueue(uint8_t id_)
 	{
+		Globals::renderer.mainDevice.throwIfQueueMissing(id_);
 		return Globals::renderer.mainDevice.queues[id_];
 	} 
 
@@ -106,7 +107,7 @@ namespace Graphics
 		return Globals::renderer.shadersManager.shaders[shaderId_]; 
 	}
 
-	const MemoryEntry& getMemoryEntry(MemoryEntryId id_)
+	const BufferMemoryEntry& getMemoryEntry(MemoryEntryId id_)
 	{
 		return Globals::renderer.memoryManager.getEntry(id_);
 	}
@@ -317,6 +318,36 @@ namespace Graphics
 	MemoryEntryId allocateMemoryEntryRaw(const MemoryEntryCreateParams& rParams_)
 	{
 		return Globals::renderer.memoryManager.allocateEntry(rParams_);
+	}
+
+	MemoryEntryId allocateImageMemoryEntry(PoolId imagePackId_, uint32_t pageId_)
+	{
+		ImagePack& rPack = Globals::renderer.resourcesManager.imagePacks[imagePackId_];
+		for(uint32_t i = 0; i < rPack.images.size(); i++)
+		{
+			try
+			{
+				Globals::renderer.memoryManager.addImageEntry(rPack.images[i], pageId_);
+			}
+			catch(...)
+			{
+				/* A pack is allocated as a whole, so the copies made before the failing one are given back. */
+				for(uint32_t j = 0; j < i; j++)
+				{
+					Globals::renderer.memoryManager.removeImageEntry(rPack.images[j]);
+				}
+				throw;
+			}
+		}
+		return rPack.images[0].memoryEntryId;
+	}
+
+	void deallocateImageMemoryEntry(PoolId imagePackId_)
+	{
+		for(Image& rImage : Globals::renderer.resourcesManager.imagePacks[imagePackId_].images)
+		{
+			Globals::renderer.memoryManager.removeImageEntry(rImage);
+		}
 	}
 
 	void updateMemoryEntry(MemoryEntryId uploadId_, const void* data_, uint64_t inSrcOffset_, uint64_t inEntryOffset_, uint64_t size_)
@@ -626,9 +657,9 @@ namespace Graphics
 		return Globals::renderer.pipelinesManager.getPushConstantOffset(graphicsPipelineId_, pushConstantLayoutId_);
 	}
 
-	void addPageForDynamicMemoryEntries(MemoryVisabilityEnum memoryVisability_, uint32_t upperBoundForEntrySize_, StorageUnitEnum upperBoundUnit_, uint32_t memoryBlockSize_, StorageUnitEnum memoryBlockSizeUnit_)
+	void addPageForDynamicMemoryEntries(const DynamicPageCreateParams& rParams_)
 	{
-		getMemoryManager().dynamicAllocator.addPage(memoryVisability_, upperBoundForEntrySize_, upperBoundUnit_, memoryBlockSize_, memoryBlockSizeUnit_);
+		getMemoryManager().dynamicAllocator.addPage(rParams_);
 	}
 
 	void addPageForStagingUploads(uint32_t upperBoundForRangeSize_, StorageUnitEnum upperBoundUnit_, uint32_t heapSize_, StorageUnitEnum heapSizeUnit_, uint32_t maxDormantHeaps_)
@@ -878,12 +909,12 @@ namespace Graphics
 			queueShaderDescriptorLocks(rVertexShader);
 			queueShaderDescriptorLocks(rFragmentShader);
 
-			const MemoryEntry& indexUpload = getMemoryEntry(rMesh.ibMemoryUploadId); 
-			const MemoryEntry& vertexUpload = getMemoryEntry(rMesh.vbMemoryUploadId);
+			const BufferMemoryEntry& indexUpload = getMemoryEntry(rMesh.ibMemoryUploadId); 
+			const BufferMemoryEntry& vertexUpload = getMemoryEntry(rMesh.vbMemoryUploadId);
 
 			/* A mesh with copies (READ_AND_WRITE with a copyCountMode) binds the copy of this frame: it is the one syncCopiesToFrame refreshed after the frame's fence wait. */
-			const MemoryEntry& vertexCopy = rMemoryManager.getFrameCopy(vertexUpload);
-			const MemoryEntry& indexCopy = rMemoryManager.getFrameCopy(indexUpload);
+			const BufferMemoryEntry& vertexCopy = rMemoryManager.getFrameCopy(vertexUpload);
+			const BufferMemoryEntry& indexCopy = rMemoryManager.getFrameCopy(indexUpload);
 
 			VkBuffer vertexBuffers[] = { rMemoryManager.getBuffer(vertexCopy).get() };
 			VkDeviceSize vOffsets[] = { vertexCopy.inBufferFirstByte };

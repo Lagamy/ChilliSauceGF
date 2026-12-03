@@ -15,7 +15,7 @@ namespace Graphics
 {
 // Forward decloration 
 struct StaticAllocator { 
-	std::vector<MemoryEntry> memoryEntries;
+	std::vector<BufferMemoryEntry> memoryEntries;
 	std::array<std::array<std::vector<uint32_t>, BufferTypesCount>, 2> memoryEntryIdPerBuffTypePerMemVisability;
 
 	CPUSharedHeap cpuSharedHeap;

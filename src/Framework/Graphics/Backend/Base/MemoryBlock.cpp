@@ -8,14 +8,15 @@ namespace Graphics
 {
 
 
-VkResult MemoryBlock::createInternal(size_t size_, std::span<VkMemoryRequirements> memReqsSpan_, uint32_t memPropertyIndex_)
+VkResult MemoryBlock::createInternal(size_t size_, std::span<VkMemoryRequirements> memReqsSpan_, uint32_t memPropertyIndex_, bool isStatic_)
 {
 	VkMemoryAllocateInfo memAllocInfo = {};
 	memAllocInfo.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
 	memAllocInfo.allocationSize = size_;
 	// Which type of memory to allocate from(device-local VRAM only, host-visible system RAM shared, etc)
-	memAllocInfo.memoryTypeIndex = findMemoryTypeIndex(memReqsSpan_, memPropertyIndex_, false); // Index of memory type on Physical Device that has required bit flags for this buffer
+	memAllocInfo.memoryTypeIndex = findMemoryTypeIndex(memReqsSpan_, memPropertyIndex_, isStatic_); // Index of memory type on Physical Device that has required bit flags for this buffer
 	this->size = size_; 
+	this->memoryTypeIndex = memAllocInfo.memoryTypeIndex;
 
 	/* Records the flags of the type that was really picked, which can have more bits than requested (a cached request may land on a coherent type). */
 	VkPhysicalDeviceMemoryProperties memoryProperties;
@@ -40,7 +41,7 @@ void MemoryBlock::createForStaticOrStaging(size_t size_, std::span<VkMemoryRequi
 {
 	this->memVisability = memVisability_; 
 	this->isStaging = isStaging_; 
-	VkResult result = createInternal(size_, memReqsSpan_, memPropertyIndex_); 
+	VkResult result = createInternal(size_, memReqsSpan_, memPropertyIndex_, !isStaging_); 
 	#ifdef ENGINE_DEBUG
 	if (result != VK_SUCCESS)
 	{
@@ -57,13 +58,13 @@ void MemoryBlock::createForStaticOrStaging(size_t size_, std::span<VkMemoryRequi
 }
 
 
-void MemoryBlock::create(size_t size_, std::span<VkMemoryRequirements> memReqsSpan_, uint32_t memPropertyIndex_, MemoryVisabilityEnum memVisability_, uint32_t pageUpperBound_, PoolId memBlockId_)
+void MemoryBlock::create(size_t size_, std::span<VkMemoryRequirements> memReqsSpan_, uint32_t memPropertyIndex_, MemoryVisabilityEnum memVisability_, VkDeviceSize pageUpperBound_, PoolId memBlockId_)
 {
 	this->memBlockId = memBlockId_;
 	this->pageUpperBound = pageUpperBound_; 
 	this->memVisability = memVisability_;
 
-	VkResult result = createInternal(size_, memReqsSpan_, memPropertyIndex_); 
+	VkResult result = createInternal(size_, memReqsSpan_, memPropertyIndex_, false); 
 	#ifdef ENGINE_DEBUG
 	if (result != VK_SUCCESS)
 	{
@@ -123,7 +124,7 @@ int32_t MemoryBlock::tryFindMemoryTypeIndex(std::span<VkMemoryRequirements> memR
 	return -1;
 }
 
-uint32_t MemoryBlock::findMemoryTypeIndex(std::span<VkMemoryRequirements> memReqsSpan_, VkMemoryPropertyFlags properties_,  bool isStatic)
+uint32_t MemoryBlock::findMemoryTypeIndex(std::span<VkMemoryRequirements> memReqsSpan_, VkMemoryPropertyFlags properties_,  bool isStatic_)
 {
 	int32_t index = this->tryFindMemoryTypeIndex(memReqsSpan_, properties_);
 	if(index >= 0)
@@ -131,7 +132,7 @@ uint32_t MemoryBlock::findMemoryTypeIndex(std::span<VkMemoryRequirements> memReq
 		return static_cast<uint32_t>(index);
 	}
 
-	if(isStatic)
+	if(isStatic_)
 	{
 		throw std::runtime_error(std::format("Failed to find suitable memory type for Static Allocator.")); 
 	}
@@ -139,7 +140,7 @@ uint32_t MemoryBlock::findMemoryTypeIndex(std::span<VkMemoryRequirements> memReq
 	{
 		if(this->isStaging)
 		{
-			throw std::runtime_error(std::format("Failed to find suitable memory type for MemoryBlock id: {} generation: {}. Inside of Staging Page {}.",  this->memBlockId.id, this->memBlockId.generation, this->pageUpperBound)); 
+			throw std::runtime_error("Failed to find suitable memory type for a Staging Heap."); 
 		}
 		else
 		{

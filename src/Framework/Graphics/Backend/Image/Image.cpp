@@ -101,7 +101,11 @@ void Image::create()
 	{
 		throw std::runtime_error(std::format("Image {}: Can't create uninitialized Image.", this->name)); 
 	}
-	
+	VkResult result = vkCreateImage(getMainDevice().logicalDevice, &this->metadata, nullptr, &this->vkHandle); 
+	if(result != VK_SUCCESS)
+	{
+		throw std::runtime_error(std::format("Image {}: failed to create Image.", this->name)); 
+	}
 }
 
 void Image::setImage(VkImage& srcImage_)
@@ -111,7 +115,11 @@ void Image::setImage(VkImage& srcImage_)
 
 void Image::addView(const char* name_, VkFormat format_, VkImageAspectFlags aspectFlags_, VkImageViewType dimensionType_, VkImageViewCreateFlags flags_)
 {
-	
+	if(this->vkHandle == VK_NULL_HANDLE)
+	{
+		throw std::runtime_error(std::format("Image {}: Can't add view to Image that isn't created.", this->name)); 
+	}
+
 	VkImageViewCreateInfo metadata = {};
 	metadata.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
 	metadata.image = this->vkHandle;

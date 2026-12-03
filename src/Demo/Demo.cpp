@@ -24,8 +24,22 @@ namespace Graphics
 		{
 			addPageForStagingUploads(64, KB, 1, MB, 2); 
 			addPageForStagingUploads(10, MB, 10, MB, 2); 
-			addPageForDynamicMemoryEntries(CPU_SHARED, 10, MB, 10, MB); 
-			addPageForDynamicMemoryEntries(GPU_LOCAL, 10, MB, 10, MB); 
+
+			DynamicPageCreateParams pageParams = {};
+			pageParams.upperBoundForEntrySize = 10;
+			pageParams.upperBoundUnit = MB;
+			pageParams.memoryBlockSize = 10;
+			pageParams.memoryBlockSizeUnit = MB;
+
+			/* A CPU_SHARED page is written through its mapping, so it lists no transfer bits. A GPU_LOCAL one is written by copies (TRANSFER_DST) and read back or copied from (TRANSFER_SRC). */
+			pageParams.memoryVisability = CPU_SHARED;
+			pageParams.bufferUsagesToSupport = {VK_BUFFER_USAGE_INDEX_BUFFER_BIT, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT};
+			addPageForDynamicMemoryEntries(pageParams);
+
+			VkBufferUsageFlags transferUsage = VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
+			pageParams.memoryVisability = GPU_LOCAL;
+			pageParams.bufferUsagesToSupport = {VK_BUFFER_USAGE_INDEX_BUFFER_BIT | transferUsage, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | transferUsage, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | transferUsage, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | transferUsage};
+			addPageForDynamicMemoryEntries(pageParams);
 		}
 
 		void defineLayouts()
@@ -39,8 +53,8 @@ namespace Graphics
 			vertexVariableIds.colorId = addVariableToVerticeLayout("Color", vertexUpdateId, 1, VEC4);
 			commitVertexLayoutUpdate(vertexUpdateId);
 
-			/* Descriptors read by the vertex shader. The set number (0) and the binding numbers (MVP = 0, Objects = 1, Counter = 2) have to match shader.vert. The order positions of the members follow the order of the blocks in shader.vert. Nothing exists on the GPU yet, so the commits only write the layouts. */
-			dsLayoutId = addDescriptorSetLayout("DSLayout", 0, VK_SHADER_STAGE_VERTEX_BIT);
+			/* Descriptors read by the vertex shader. The set number (0) and the binding numbers (MVP = 0, Objects = 1) have to match shader.vert. The order positions of the members follow the order of the blocks in shader.vert. Nothing exists on the GPU yet, so the commits only write the layouts. */
+			dsLayoutId = addDescriptorSetLayout("DSLayout", 0, VK_SHADER_STAGE_VERTEX_BIT, 1);
 			PoolId setLayoutUpdateId = beginSetLayoutUpdate(dsLayoutId);
 
 			vpDescriptorLayoutId = addBufferDescriptorLayout("MVP", setLayoutUpdateId, 0, UNIFORM_DESCRIPTOR);

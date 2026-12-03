@@ -28,6 +28,7 @@ namespace Graphics
 		void getPhysicalDevice();
 		void selectDevice(uint32_t id_);
 		void createLogicalDevice();
+		void throwIfQueueMissing(uint8_t queueFamily_);
 		bool checkDeviceSuitable(VkPhysicalDevice device_);
 		bool checkDeviceExtensionsSupport(VkPhysicalDevice device_); // Just Swapchain for now.  
 		QueueFamilyIndices getQueueFamilies(VkPhysicalDevice& rDevice_);

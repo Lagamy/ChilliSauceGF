@@ -64,6 +64,13 @@ namespace Graphics
 	const inline uint8_t StagingDirectionsCount = 2;
 
 	/* MEMORY_VISABILITY_UNSET is only a "not chosen" marker for create params (MemoryEntryCreateParams::validate throws on it). It sits after the real values, so they still index arrays of 2. */
+	/* Which kind of resource a MemoryEntry is. Buffer and image entries are both a range of a memory block, they only differ in the interface the user gets. */
+	enum EntryKindEnum : uint8_t
+	{
+		BUFFER_ENTRY,
+		IMAGE_ENTRY
+	};
+
 	enum MemoryVisabilityEnum : uint8_t 
 	{
 		GPU_LOCAL,
@@ -156,12 +163,9 @@ namespace Graphics
 		VERTEX_BUFFER = 1,  
 		UNIFORM_BUFFER = 2,
 		STORAGE_BUFFER = 3,
-		TEXTURE_BUFFER = 4,
-		SAMPLER_BUFFER = 5,
-		BUFFER_TYPE_UNSET = 6 // only a "not chosen" marker for create params, after the real values
+		BUFFER_UNSET = 4 // only a "not chosen" marker for create params, after the real values
 	};
 
-	
 	enum DescriptorTypeEnum : uint8_t 
 	{
 		UNIFORM_DESCRIPTOR = 0,
@@ -170,15 +174,14 @@ namespace Graphics
 		SAMPLER_DESCRIPTOR = 3
 	};
 	constexpr uint32_t DescriptorTypesCount = 4;
-	constexpr uint32_t DescriptorSetsPerPool = 16; // sets of one layout that fit in one VkDescriptorPool, a layout adds another pool when all are full
 
-	/* Buffer type of the memory a descriptor type points at. Indexed by DescriptorTypeEnum. Textures and samplers have no buffer, so they map to their own type. */
+	/* Buffer type of the memory a descriptor type points at. Indexed by DescriptorTypeEnum. Textures and samplers point at no buffer, so they have none. */
 	inline BufferTypeEnum descriptorBufferTypes[DescriptorTypesCount]
 	{
 		UNIFORM_BUFFER,
 		STORAGE_BUFFER,
-		TEXTURE_BUFFER,
-		SAMPLER_BUFFER
+		BUFFER_UNSET,
+		BUFFER_UNSET
 	};
 
 	inline VkDescriptorType descriptorTypes[DescriptorTypesCount] 
@@ -211,7 +214,7 @@ namespace Graphics
 		VK_BUFFER_USAGE_STORAGE_BUFFER_BIT
 	};
 
-	inline const uint8_t BufferTypesCount = 4; // INDEX, VERTEX, UNIFORM, STORAGE, TEXTURE and SAMPLER
+	inline const uint8_t BufferTypesCount = 4; // INDEX, VERTEX, UNIFORM, STORAGE
 
 	struct MemoryInterval  
 	{
@@ -248,7 +251,8 @@ namespace Graphics
 	// Forward decloration 
 	struct Buffer; 
 	struct MemoryBlock;
-	struct MemoryEntry;
+	struct BufferMemoryEntry;
+	struct ImageMemoryEntry;
 
 	using SyncRetrivalFunc = PoolId(*)();
 	struct DynamicSemaphoreRef
@@ -292,13 +296,11 @@ namespace Graphics
 	struct QueueFamilyIndices {
 		std::array<int32_t, 4> indices = {-1, -1, -1, -1}; 
 
+		/*
+			Graphics and presentation are required, graphics also covers transfer. Compute may be missing, using it throws then (Device::throwIfQueueMissing).
+		*/
 		bool isValid() {
-			bool valid = true; 
-			for(uint8_t i = 0; i < indices.size(); i++)
-			{
-				if(indices[i] < 0) valid = false; 
-			}
-			return valid;
+			return indices[GRAPHICS] >= 0 && indices[PresentationQueueId] >= 0;
 		}
 	};
 	
@@ -312,6 +314,7 @@ namespace Graphics
 
 	// Utills 
 	VkDeviceSize alignUp(VkDeviceSize value, VkDeviceSize alignment); // Adds missing bytes starting bytes, and end bytes
+	VkDeviceSize alignDown(VkDeviceSize value, VkDeviceSize alignment); // Rounds down to the last multiple of alignment
 
 	// Reflection
 	enum STDAlignmentLayoutEnum  : uint8_t // For differentiating GPU layout alignments

@@ -23,7 +23,7 @@ struct Descriptor
 	MemoryVisabilityEnum memoryVisability; 
 	PoolId setId; 
 	PoolId DescriptorLayoutId; 
-	/* A per frame descriptor's entry has one copy per frame in flight (MemoryEntry::copyCount), the writes go to the entry's shadow and MemoryManager::syncCopiesToFrame refreshes the copies. */
+	/* A per frame descriptor's entry has one copy per frame in flight (BufferMemoryEntry::copyCount), the writes go to the entry's shadow and MemoryManager::syncCopiesToFrame refreshes the copies. */
 	MemoryEntryId memoryEntryId;
 	/* Built in allocateDescriptorsMemory from the descriptor layout (DescriptorLayout::makeShape). Sizes the entry (every copy has the same size), places every member in the block, and the dynamic range and offsets are read from it. */
 	DescriptorShape shape;

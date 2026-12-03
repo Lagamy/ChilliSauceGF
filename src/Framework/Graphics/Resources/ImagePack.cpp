@@ -23,7 +23,6 @@ void ImagePack::init(const char* name_, VkImageUsageFlags usageFlags_, VkFormat 
 	for(Image& rImage : this->images)
 	{
 		rImage.initMetadata(name_, usageFlags_, format_, extent_, imageType_, mipLevelCount_, arrayLayerCount_, flags_, cpuBitmapEdits_);
-		rImage.create(); 
 	}
 }
 

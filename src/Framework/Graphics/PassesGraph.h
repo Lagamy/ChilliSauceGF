@@ -64,8 +64,5 @@ struct PassesGraph
     void compileIfDirty();
     void resolveDynamicSync(SubmissionBatch& rSubmissionBatch_, SubmissionMetadata& rMetadata); 
     void resolveSync_SubmitToGPU();     
-
-    // void resolveDynamicSync(SubmissionBatch& rSubmissionBatch_); 
-    // void resolveSync_SubmitToGPU();     
 };
 }

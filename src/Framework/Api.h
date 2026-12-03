@@ -10,6 +10,7 @@
 #include "MemoryEntryId.h"
 #include "EntryCopyRequest.h"
 #include "MemoryEntryCreateParams.h"
+#include "DynamicPageCreateParams.h"
 #include "ProjectManager.h"
 #include "Utilities.h"
 #include "Globals.h"
@@ -45,7 +46,7 @@ namespace Graphics
 	uint32_t getBufferOffset(AllocatorTypeEnum allocatorType_, BufferTypeEnum bufferType_); 
 	VkCommandBuffer& getCommandBuffer(QueueFamilyEnum queueFamily_, CmdLifetimeEnum poolType_, uint32_t id_); 
 	const VkCommandPool& getCommandPool(QueueFamilyEnum queueFamily_, CmdLifetimeEnum poolType_);
-	const MemoryEntry& getMemoryEntry(MemoryEntryId id_); 
+	const BufferMemoryEntry& getMemoryEntry(MemoryEntryId id_); 
 	bool isUploadInGPU(MemoryEntryId uploadId_);
 	Mesh& getMesh(PoolId meshId_); 
 	Buffer& getGPUBuffer(AllocatorTypeEnum allocatorType_, BufferTypeEnum uploadType_);
@@ -93,13 +94,15 @@ namespace Graphics
 	PoolId addShader(const char* name_, const char* path_); 
 	void addDescriptorsToShader(PoolId shaderId_, PoolId setLayoutId_, const std::vector<PoolId>& descriptorLayoutIds_); // declares that the shader reads the descriptors of those descriptor layouts in the set (derived from setLayoutId_) bound at the set index of setLayoutId_. Graphics pipelines build their pipeline layout from these, so declare before adding the pipeline. drawMeshIndexed waits for the data of exactly these. Shaders without descriptors are fine. The declaration is what lets drawMeshIndexed check these descriptors and skip the draw until their first data is copied, so every descriptor the shader reads has to be declared: nothing checks the SPIR-V, an undeclared one can be read before its data was copied
 	PoolId addMesh(const char* name_, PoolId verticeLayoutId_, uint32_t repeatCount_); 
-	PoolId addImage(const char* name_, bool perFrameInFlight_, VkImageUsageFlags usageFlags_, VkFormat format_, VkExtent3D extent_, VkImageType imageType_, uint32_t mipLevelCount_, uint32_t arrayLayerCount_, VkImageCreateFlags flags_, bool cpuBitmapEdits_); // The kind of image (texture, cubemap, volume, render target) is given by the parameters, not by a separate pool. perFrameInFlight_ makes one image per frame in flight (e.g. a render target written every frame), otherwise one image is shared by all frames. Only describes the images for now, no memory is bound yet
+	PoolId addImage(const char* name_, bool perFrameInFlight_, VkImageUsageFlags usageFlags_, VkFormat format_, VkExtent3D extent_, VkImageType imageType_, uint32_t mipLevelCount_, uint32_t arrayLayerCount_, VkImageCreateFlags flags_, bool cpuBitmapEdits_); // The kind of image (texture, cubemap, volume, render target) is given by the parameters, not by a separate pool. perFrameInFlight_ makes one image per frame in flight (e.g. a render target written every frame), otherwise one image is shared by all frames. Only describes the images (no VkImage exists and no memory is bound): allocateImageMemoryEntry creates them
 	Image& getImage(PoolId imagePackId_); // the image of the current frame (the only one when not per frame in flight)
 	MemoryEntryId addAndUploadMemoryEntry(const MemoryEntryCreateParams& rParams_); // params.data and params.size describe the bytes to upload
 
 	MemoryEntryId allocateMemoryEntry(MemoryEntryCreateParams params_, PoolId layoutId_, uint32_t repeatCount_); // the size comes from the layout, so params.size has to stay 0
 
 	MemoryEntryId allocateMemoryEntryRaw(const MemoryEntryCreateParams& rParams_);
+	MemoryEntryId allocateImageMemoryEntry(PoolId imagePackId_, uint32_t pageId_); // Creates the VkImage of every image of the pack (OPTIMAL tiling) in GPU_LOCAL dynamic page pageId_ (index among the GPU_LOCAL pages, sorted by upper bound) and binds memory. Each Image keeps its own entry id (Image::memoryEntryId), the first one is returned. Nothing is uploaded and no layout transition is recorded
+	void deallocateImageMemoryEntry(PoolId imagePackId_); // Destroys the VkImages of the pack and frees their memory at once, the caller makes sure no frame in flight uses them. The pack keeps its metadata and can be allocated again
 	void updateMemoryEntry(MemoryEntryId uploadId_, const void* data_, uint64_t inSrcOffset_, uint64_t inEntryOffset_, uint64_t size_);
 	void copyMemoryEntry(MemoryEntryId srcEntryId_, MemoryEntryId dstEntryId_, const std::vector<MemoryCopyRegion>& regions_ = {}); // Copies ranges of one GPU_LOCAL entry (without copies) into another on the GPU. Empty regions_ = the first min(src size, dst size) bytes, a MemoryCopyRegion is {srcOffset, dstOffset, size} in entry bytes, destination ranges can't overlap, regions that touch in both entries are merged into one copy. Takes the source as it is after every write requested before it. The destination is pending until the copy completed (a draw using it skips, readbacks and updates wait behind it), the source can't be removed or overwritten before it. The destination can have writes pending, the copy goes after them
 	ReadbackId requestMemoryEntryReadback(MemoryEntryId entryId_, uint64_t inEntryOffset_, uint64_t size_);
@@ -119,7 +122,7 @@ namespace Graphics
 	PoolId addVariableToVerticeLayout(const char* name_, PoolId updateId_, uint32_t orderPosition_, DataTypeEnum dataType_, uint32_t rowCount_, uint32_t columnCount_, const std::vector<uint32_t>& repeatCountPerDimension_ = {}); // Matrix
 	void removeVariableFromVerticeLayout(PoolId updateId_, PoolId variableId_);
 	void commitVertexLayoutUpdate(PoolId updateId_);
-	PoolId addDescriptorSetLayout(const char* name_, uint32_t setIndex_, VkShaderStageFlags shaderStages_, uint32_t setsPerPool_ = DescriptorSetsPerPool); // setIndex_ is the set number of the shader (layout(set = setIndex_, ...)): shader declarations and bindDescriptorSet use it, so a pipeline's shaders can't declare two different layouts with the same one. The layout adds Descriptor Pools by itself as sets are derived, each one sized for setsPerPool_ sets
+	PoolId addDescriptorSetLayout(const char* name_, uint32_t setIndex_, VkShaderStageFlags shaderStages_, uint32_t setsPerPool_); // setIndex_ is the set number of the shader (layout(set = setIndex_, ...)): shader declarations and bindDescriptorSet use it, so a pipeline's shaders can't declare two different layouts with the same one. The layout adds Descriptor Pools by itself as sets are derived, each one sized for setsPerPool_ sets
 	PoolId getLayoutId(const char* layoutName_); // id of the Descriptor Set Layout added with that name, throws if there is none
 	/*
 		Runtime editing of descriptor layouts. addDescriptorSetLayout only creates the empty set layout, what is in it is edited through updates: beginSetLayoutUpdate opens an update of the bindings of a set layout, beginDescriptorLayoutUpdate one of the members of a binding, the add / remove functions below take the update id (it knows its layout), and commitSetLayoutUpdate / commitDescriptorLayoutUpdate apply it and consume it. Nothing changes in the layout that is used until the commit (ids of added things are valid at once).
@@ -180,9 +183,17 @@ namespace Graphics
 	void addPushConstantLayoutToGraphicsPipeline(PoolId graphicsPipelineId_, PoolId pushConstantLayoutId_, VkShaderStageFlags stages_); // stages_: the graphics stages that read the block (VK_SHADER_STAGE_VERTEX_BIT | ...). Throws once the pipeline was created, or when the stages overlap another layout of the pipeline
 	PoolId getPushConstantLayoutId(const char* name_, PoolId graphicsPipelineId_); // the layout attached to the pipeline that was added with that name (addPushConstantLayout), throws if there is none
 	uint32_t getPushConstantOffset(PoolId graphicsPipelineId_, PoolId pushConstantLayoutId_); // the offset of the block in the pipeline's push constant range, valid after createAllPipelines (throws before)
+	/*
+		upperBoundForRangeSize_ is the size limit of one write or readback (one staging range), not of all of them together: a page adds heaps as needed.
+		heapSize_ is the size of each staging heap of the page (one memory block with one buffer). A range has to be contiguous inside one heap, so the upper bound must not be bigger than heapSize_.
+		A range is served by the page with the smallest upper bound that fits it and is never split, it throws when it is bigger than every upper bound.
+	*/
 	void addPageForStagingReadbacks(uint32_t upperBoundForRangeSize_, StorageUnitEnum upperBoundUnit_, uint32_t heapSize_, StorageUnitEnum heapSizeUnit_, uint32_t maxDormantHeaps_);
 	void addPageForStagingUploads(uint32_t upperBoundForRangeSize_, StorageUnitEnum upperBoundUnit_, uint32_t heapSize_, StorageUnitEnum heapSizeUnit_, uint32_t maxDormantHeaps_);
-	void addPageForDynamicMemoryEntries(MemoryVisabilityEnum memoryVisability_, uint32_t upperBoundForEntrySize_, StorageUnitEnum upperBoundUnit_, uint32_t memoryBlockSize_, StorageUnitEnum memoryBlockSizeUnit_);
+	/*
+		DynamicPageCreateParams::bufferUsagesToSupport lists the buffer usages (VkBufferUsageFlags, one ghost buffer each) the page can hold, imageTypesToSupport the image types. An entry is served by the page with the smallest upper bound that fits it among the pages that list a usage containing the usage of its buffer type (BufferTypeToUsage).
+	*/
+	void addPageForDynamicMemoryEntries(const DynamicPageCreateParams& rParams_);
 
 	void createAllPipelines();
 	void destroyAllPipelines();

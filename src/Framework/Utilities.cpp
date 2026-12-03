@@ -48,11 +48,6 @@
 					}
 				}
 
-				// Check if all required queues were found. 
-				if (indicies.isValid())
-				{
-					break;
-				}
 				i++;
 			}
 			return indicies;
@@ -184,6 +179,19 @@
 			VkDeviceSize overflowHandling = alignment - 1;
 
 			return (value + overflowHandling) & alignmentBitMask;
+		}
+
+		/* Rounds value down to the last multiple of alignment. Same power of two requirement as alignUp: the mask keeps only the bits that are multiples of alignment. */
+		VkDeviceSize alignDown(VkDeviceSize value, VkDeviceSize alignment)
+		{
+			#ifdef ENGINE_DEBUG
+				if(alignment == 0 || (alignment & (alignment - 1)) != 0)
+				{
+					throw std::runtime_error("alignDown: alignment has to be a power of two.");
+				}
+			#endif
+
+			return value & ~(alignment - 1);
 		}
 
 		uint8_t resolveSTDPaddingRule(STDAlignmentLayoutEnum aligLayout_, DataTypeEnum dataType_, bool isArray_)

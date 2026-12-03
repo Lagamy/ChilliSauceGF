@@ -5,25 +5,17 @@ namespace Graphics
 
 	void CPUSharedPage::init()
 	{
-		std::array<Buffer, BufferTypesCount> ghostBuffers; 
-		ghostBuffers[0].create("Ghost buffer for Index memType inclusion in memReqs", 1,VK_BUFFER_USAGE_INDEX_BUFFER_BIT, VK_SHARING_MODE_EXCLUSIVE); 
-		ghostBuffers[1].create("Ghost buffer for Vertex memType inclusion in memReqs", 1, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, VK_SHARING_MODE_EXCLUSIVE); 
-		ghostBuffers[2].create("Ghost buffer for Uniform memType inclusion in memReqs", 1,VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, VK_SHARING_MODE_EXCLUSIVE); 
-		ghostBuffers[3].create("Ghost buffer for Storage memType inclusion in memReqs", 1,VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, VK_SHARING_MODE_EXCLUSIVE); 
-	
-		for(uint8_t i = 0; i < BufferTypesCount; i++)
+		/* One ghost buffer per supported usage, so a memory block of the page gets a memory type all of them can be bound to. Ghost buffers only exist to read memoryReqs. Buffer has no destructor, so they must be destroyed here. */
+		for(VkBufferUsageFlags usage : this->bufferUsagesToSupport)
 		{
-			memReqs[i] = ghostBuffers[i].memoryReqs;
-		}
-
-		/* Ghost buffers only exist to read memoryReqs. Buffer has no destructor, so they must be destroyed here. */
-		for(uint8_t i = 0; i < BufferTypesCount; i++)
-		{
-			ghostBuffers[i].destroy();
+			Buffer ghostBuffer;
+			ghostBuffer.create("Ghost buffer for memType inclusion in memReqs", 1, usage, VK_SHARING_MODE_EXCLUSIVE);
+			this->memReqs.emplace_back(ghostBuffer.memoryReqs);
+			ghostBuffer.destroy();
 		}
 	}
 	
-	CPUSharedPage::CPUSharedPage(uint32_t upperBoundEntrySize_, uint32_t memoryBlockSize_) : BasePage(upperBoundEntrySize_, memoryBlockSize_, CPU_SHARED){}
+	CPUSharedPage::CPUSharedPage(const std::vector<VkBufferUsageFlags>& bufferUsagesToSupport_, VkDeviceSize upperBoundEntrySize_, VkDeviceSize memoryBlockSize_) : BasePage(bufferUsagesToSupport_, upperBoundEntrySize_, memoryBlockSize_, CPU_SHARED){}
 };
 
 

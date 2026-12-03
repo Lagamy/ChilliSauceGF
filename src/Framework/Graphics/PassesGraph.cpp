@@ -21,6 +21,7 @@ namespace Graphics
 {
 PassId PassesGraph::addPass(const char* name_, CmdLifetimeEnum cmdType_, QueueFamilyEnum queueFamily_, PoolId signalFenceId_)
 {
+    getMainDevice().throwIfQueueMissing(queueFamily_);
     if(cmdType_ == FRAME)
     {
         throw std::runtime_error(std::format("Passes Graph: FRAME pass {} can't take a fence, its per frame fences are owned by the pass.", name_));
@@ -37,6 +38,7 @@ PassId PassesGraph::addPass(const char* name_, CmdLifetimeEnum cmdType_, QueueFa
 */
 PassId PassesGraph::addPass(const char* name_, CmdLifetimeEnum cmdType_, QueueFamilyEnum queueFamily_)
 {
+    getMainDevice().throwIfQueueMissing(queueFamily_);
     this->passesPerCmdType[cmdType_].passesPerQueue[queueFamily_].emplace_back(name_);
     if(cmdType_ == FRAME)
     {
@@ -54,6 +56,7 @@ PassId PassesGraph::addPass(const char* name_, CmdLifetimeEnum cmdType_, QueueFa
 
 PassId PassesGraph::addPass(const char* name_, CmdLifetimeEnum cmdType_, QueueFamilyEnum queueFamily_, SyncRetrivalFunc singalFenceFunc_)
 {
+    getMainDevice().throwIfQueueMissing(queueFamily_);
     if(cmdType_ == FRAME)
     {
         throw std::runtime_error(std::format("Passes Graph: FRAME pass {} can't take a fence, its per frame fences are owned by the pass.", name_));

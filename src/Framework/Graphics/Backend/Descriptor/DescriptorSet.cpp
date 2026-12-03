@@ -89,7 +89,7 @@ namespace Graphics
 	}
 
 	/*
-		Marks a descriptor's entry as readOnly (see MemoryEntry::readOnly). The flag is read by allocateDescriptorsMemory when the entry is created, so it can't change afterwards.
+		Marks a descriptor's entry as readOnly (see BufferMemoryEntry::readOnly). The flag is read by allocateDescriptorsMemory when the entry is created, so it can't change afterwards.
 		descriptorId_ is the descriptor layout id, as in setDescriptorMemberValue.
 	*/
 	void DescriptorSet::setDescriptorReadOnly(PoolId descriptorId_, bool readOnly_)
@@ -203,7 +203,7 @@ namespace Graphics
 			entryParams.access.copyCountMode = CopyCountModeEnum::FOLLOW_FRAMES_IN_FLIGHT;
 		}
 		rDescriptor_.memoryEntryId = allocateMemoryEntryRaw(entryParams);
-		MemoryEntry& rEntry = getMemoryManager().getEntry(rDescriptor_.memoryEntryId);
+		BufferMemoryEntry& rEntry = getMemoryManager().getEntry(rDescriptor_.memoryEntryId);
 		rEntry.descriptorSet = rDescriptor_.setId;
 		for(const MemoryEntryId& copyId : rEntry.copyEntryIds)
 		{
@@ -247,7 +247,7 @@ namespace Graphics
 	}
 
 	/*
-		Allocates one MemoryEntry per descriptor (with one copy per frame in flight for a per-frame descriptor, see Descriptor::isPerFrame), sized from its descriptor layout's block (DescriptorLayout::makeShape). Nothing is uploaded: a GPU_LOCAL entry's bytes are undefined until the first setDescriptorMemberValue was copied.
+		Allocates one BufferMemoryEntry per descriptor (with one copy per frame in flight for a per-frame descriptor, see Descriptor::isPerFrame), sized from its descriptor layout's block (DescriptorLayout::makeShape). Nothing is uploaded: a GPU_LOCAL entry's bytes are undefined until the first setDescriptorMemberValue was copied.
 		Static entries have to be added before StaticAllocator::allocateAndUpload, which is why this is separate from create.
 	*/
 	void DescriptorSet::allocateDescriptorsMemory()
@@ -338,7 +338,7 @@ namespace Graphics
 	VkWriteDescriptorSet DescriptorSet::makeBindingWrite(Descriptor& rDescriptor_, uint32_t copy_, VkDescriptorBufferInfo& rBufferInfo_)
 	{
 		MemoryManager& rMemoryManager = getMemoryManager();
-		const MemoryEntry& rMemoryEntry = rMemoryManager.getCopy(rMemoryManager.getEntry(rDescriptor_.memoryEntryId), copy_);
+		const BufferMemoryEntry& rMemoryEntry = rMemoryManager.getCopy(rMemoryManager.getEntry(rDescriptor_.memoryEntryId), copy_);
 		Buffer& rBuffer = rMemoryManager.getBuffer(rMemoryEntry);
 		if(rBuffer.get() == VK_NULL_HANDLE)
 		{
@@ -517,7 +517,7 @@ namespace Graphics
 				{
 					throw std::runtime_error(std::format("Descriptor Set: {} can't unload, nothing could bring its bytes back. Create the set with residency.loadFromDisk or an absenceSecondsCount (the engine then keeps a CPU copy).", rDescriptor.getDescriptorLayout().name));
 				}
-				MemoryEntry& rEntry = rMemoryManager.getEntry(rDescriptor.memoryEntryId);
+				BufferMemoryEntry& rEntry = rMemoryManager.getEntry(rDescriptor.memoryEntryId);
 				rDescriptor.residency.backup.data.resize(rEntry.size);
 				rMemoryManager.readShared(rEntry, 0, rDescriptor.residency.backup.data.data(), rEntry.size);
 			}

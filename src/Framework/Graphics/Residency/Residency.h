@@ -48,7 +48,7 @@ namespace Graphics
 
 	/*
 		The load / unload state of one part (a descriptor). An unloaded part has no memory entry (its entry id is stale) and its binding points at a destroyed buffer, so nothing may read or write it.
-		The CPU copy of the bytes is held in one place at a time: while the part is loaded an entry with a shadow (MemoryEntry::shadow) is the copy, so backup is empty and unloading moves the shadow in; an entry without a shadow has the writes mirrored into backup. See DescriptorSet::mirrorsWrites.
+		The CPU copy of the bytes is held in one place at a time: while the part is loaded an entry with a shadow (BufferMemoryEntry::shadow) is the copy, so backup is empty and unloading moves the shadow in; an entry without a shadow has the writes mirrored into backup. See DescriptorSet::mirrorsWrites.
 	*/
 	struct Residency
 	{

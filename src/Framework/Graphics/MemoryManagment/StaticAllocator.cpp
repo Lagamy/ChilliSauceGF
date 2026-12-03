@@ -84,7 +84,7 @@ void StaticAllocator::allocateAndUpload()
 	{
 		for(uint32_t entryId : this->memoryEntryIdPerBuffTypePerMemVisability[CPU_SHARED][i])
 		{
-			MemoryEntry& rEntry = this->memoryEntries[entryId];
+			BufferMemoryEntry& rEntry = this->memoryEntries[entryId];
 			rEntry.inGPUFirstByte = this->cpuSharedHeap.bufferOffsets[i] + rEntry.inBufferFirstByte;
 			if(rEntry.data == nullptr)
 			{
@@ -95,7 +95,7 @@ void StaticAllocator::allocateAndUpload()
 
 		for(uint32_t entryId : this->memoryEntryIdPerBuffTypePerMemVisability[GPU_LOCAL][i])
 		{
-			MemoryEntry& rEntry = this->memoryEntries[entryId];
+			BufferMemoryEntry& rEntry = this->memoryEntries[entryId];
 			rEntry.inGPUFirstByte = this->gpuLocalHeap.bufferFirstByte[i] + rEntry.inBufferFirstByte;
 			if(rEntry.data == nullptr)
 			{

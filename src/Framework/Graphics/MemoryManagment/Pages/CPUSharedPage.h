@@ -6,6 +6,6 @@ namespace Graphics
 struct CPUSharedPage : BasePage 
 {
 	void init(); 
-	CPUSharedPage(uint32_t upperBoundEntrySize_, uint32_t memoryBlockSize_);
+	CPUSharedPage(const std::vector<VkBufferUsageFlags>& bufferUsagesToSupport_, VkDeviceSize upperBoundEntrySize_, VkDeviceSize memoryBlockSize_);
 };
 }

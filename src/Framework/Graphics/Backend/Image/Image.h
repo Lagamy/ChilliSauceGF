@@ -19,6 +19,7 @@ Depth/stencil separation:
 #pragma once
 
 #include "PoolId.h"
+#include "MemoryEntryId.h"
 #include <vulkan/vulkan.h>
 #include <vector>
 #include <string>
@@ -40,6 +41,7 @@ struct Image {
 	std::vector<VkImageView> viewHandles; 
 	std::vector<VkImageViewCreateInfo> viewMetadatas; 
 	PoolId imageUseFinishedSemaphoreId; 
+	MemoryEntryId memoryEntryId = {}; // Set by allocateImageMemoryEntry, id stays UninitializedPoolId while the image has no memory
 
 	void create(); 
 	void initMetadata(const char* name_, VkImageUsageFlags usageFlags_, VkFormat format_, VkExtent3D extent_, VkImageType imageType_, uint32_t mipLevelCount_, uint32_t arrayLayerCount_, VkImageCreateFlags flags_, bool cpuBitmapEdits_);

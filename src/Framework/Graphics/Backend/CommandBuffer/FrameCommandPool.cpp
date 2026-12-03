@@ -8,6 +8,13 @@ void FrameCommandPool::create(VkCommandBufferLevel level_, QueueFamilyEnum queue
 {
 	this->queueFamilyEnum = queueFamilyEnum_; 
     this->level = level_; 
+
+    /* A queue that wasn't found gets no pool, no pass can be added to it. */
+    if (getMainDevice().queueFamilyIndices.indices[queueFamilyEnum_] < 0)
+    {
+        return;
+    }
+
     VkCommandPoolCreateInfo poolCreateInfo = {};
     poolCreateInfo.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
     poolCreateInfo.queueFamilyIndex = getMainDevice().queueFamilyIndices.indices[queueFamilyEnum_]; 
@@ -52,6 +59,10 @@ void FrameCommandPool::allocateCmdBuffersFromPasses()
 
 void FrameCommandPool::rerecordEnabledCmdBuffers()
 {
+	if(this->vkHandle == VK_NULL_HANDLE)
+	{
+		return;
+	}
 	vkResetCommandPool(getMainDevice().logicalDevice, this->vkHandle, 0); 
 	for(const auto& enabledCmdBufId : this->commandBuffers.enabled)
 	{
